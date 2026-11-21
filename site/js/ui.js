@@ -187,8 +187,20 @@ function highlightDropTarget(element) {
   const emptySpace = target && !target.querySelector('.tile') ? target : null;
   if (emptySpace === dropHighlight) return;
   dropHighlight?.classList.remove('drop-target');
+  for (const square of board.querySelectorAll('.drop-line')) {
+    square.classList.remove('drop-line');
+  }
   emptySpace?.classList.add('drop-target');
+  if (emptySpace?.classList.contains('square')) markDropLines(emptySpace);
   dropHighlight = emptySpace;
+}
+
+// Tint the row & col of a board square, so they show around my fat fingers.
+function markDropLines(square) {
+  const { row, col } = square.dataset;
+  for (const line of board.querySelectorAll(`[data-row="${row}"], [data-col="${col}"]`)) {
+    line.classList.add('drop-line');
+  }
 }
 
 // If the press never became a drag, it's a tap.  Otherwise, drop the tile on

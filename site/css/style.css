@@ -13,6 +13,7 @@
   --win-text: #fff;
   --solved: #f5d97a;
   --solved-edge: #c9a227;
+  --drop-line: #c9d8f2;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -30,6 +31,7 @@
     --win-text: #1b1b1b;
     --solved: #ecc94b;
     --solved-edge: #b08d1f;
+    --drop-line: #34486b;
   }
 }
 
@@ -94,6 +96,10 @@ h1 {
   aspect-ratio: 1;
   border-radius: 3px;
   background: var(--square);
+}
+
+.square.drop-line {
+  background: var(--drop-line);
 }
 
 #rack {
