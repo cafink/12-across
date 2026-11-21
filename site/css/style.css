@@ -157,6 +157,23 @@ button {
   box-shadow: 0 4px 10px rgb(0 0 0 / 0.3);
 }
 
+/* The empty space onto which a dragged tile would drop is framed.  The frame is
+   a separate layer drawn above the dragged tile, which would otherwise hide it,
+   while the space itself stays below. */
+.drop-target {
+  position: relative;
+}
+
+.drop-target::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  border: 3px solid var(--selected);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
 .buttons {
   display: flex;
   gap: 0.5rem;

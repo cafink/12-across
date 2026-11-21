@@ -39,6 +39,9 @@ let press = null;
 // A tapped tile, waiting for a subsequent tap to tell it where it should go.
 let selected = null;
 
+// The empty space that a dragged tile would drop on, which is highlighted.
+let dropHighlight = null;
+
 // Whether the board was solved at the last redraw, so the celebration only
 // plays when it first becomes solved.
 let wasSolved = false;
@@ -94,6 +97,8 @@ function showWin(words) {
 }
 
 function render() {
+  // Redrawing replaces every space, so any highlighted one is gone.
+  dropHighlight = null;
   const { solved, validTiles, words } = validWords
     ? checkGame(game, (word) => validWords.has(word))
     : { solved: false, validTiles: new Set(), words: [] };
@@ -158,6 +163,7 @@ function continuePress(event) {
     press.element.classList.add('dragging');
   }
   press.element.style.transform = `translate(${dx}px, ${dy}px)`;
+  highlightDropTarget(press.element);
 }
 
 // Return the space nearest the center of a dragged tile, so the tile drops on
@@ -172,6 +178,17 @@ function dropTarget(element) {
   const places = [...area.children];
   const boxes = places.map((place) => place.getBoundingClientRect());
   return places[nearestBox(x, y, area.getBoundingClientRect(), boxes)] ?? null;
+}
+
+// Highlight the space onto which a dragged tile would drop, but only if it's
+// empty (dropping onto an occupied space doesn't move the tile).
+function highlightDropTarget(element) {
+  const target = dropTarget(element);
+  const emptySpace = target && !target.querySelector('.tile') ? target : null;
+  if (emptySpace === dropHighlight) return;
+  dropHighlight?.classList.remove('drop-target');
+  emptySpace?.classList.add('drop-target');
+  dropHighlight = emptySpace;
 }
 
 // If the press never became a drag, it's a tap.  Otherwise, drop the tile on
