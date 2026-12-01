@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createRandom } from '../site/js/dice.js';
 import {
-  BOARD_SIZE,
   checkGame,
+  isOnBoard,
   RACK_SLOTS,
   moveTile,
   placedTiles,
@@ -68,11 +68,17 @@ test('placed tiles and rack tiles are separate', () => {
 
 test('every generated solution fits on the board', () => {
   const random = createRandom(11);
+  const { board } = startGame(puzzle, random);
   for (let i = 0; i < 20; i++) {
     const { solution } = generatePuzzle(solvable, { random });
-    assert.ok(solution.every(({ row, col }) => row < BOARD_SIZE && col < BOARD_SIZE));
+    assert.ok(solution.every(({ row, col }) => isOnBoard(board, row, col)));
   }
 });
+
+const lastRowAndCol = (game) => {
+  const { top, left, rows, cols } = game.board;
+  return [top + rows - 1, left + cols - 1];
+};
 
 const at = (game, id) => {
   const { slot, row, col } = game.tiles.find((tile) => tile.id === id);
@@ -117,9 +123,10 @@ test('a tile dropped on its own place stays where it was', () => {
 
 test('tiles can go in the last row and column, but not past the edges', () => {
   const game = startGame(puzzle, createRandom(1));
-  const last = BOARD_SIZE - 1;
-  assert.equal(moveTile(game, 0, { row: last, col: last }), true);
-  for (const place of [{ row: BOARD_SIZE, col: 0 }, { row: 0, col: BOARD_SIZE }, { row: -1, col: 0 }, { row: 0, col: -1 }]) {
+  const { top, left } = game.board;
+  const [bottom, right] = lastRowAndCol(game);
+  assert.equal(moveTile(game, 0, { row: bottom, col: right }), true);
+  for (const place of [{ row: bottom + 1, col: left }, { row: top, col: right + 1 }, { row: top - 1, col: left }, { row: top, col: left - 1 }]) {
     assert.equal(moveTile(game, 1, place), false, JSON.stringify(place));
   }
   for (const slot of [-1, RACK_SLOTS]) assert.equal(moveTile(game, 1, { slot }), false);
@@ -130,7 +137,8 @@ test('a solution against the bottom right corner of the board is solved', () => 
   // This builds a real solution in the corner and checks it.
   const solution = ['.....t.', '....box', '.....g.', 'typical'];
   const game = startGame({ letters: [...'abcgilopttxy'], solution: [] }, createRandom(1));
-  place(game, solution, BOARD_SIZE - solution.length, BOARD_SIZE - solution[0].length);
+  const [bottom, right] = lastRowAndCol(game);
+  place(game, solution, bottom - solution.length + 1, right - solution[0].length + 1);
   const valid = new Set(['typical', 'toga', 'box']);
   assert.equal(checkBoard(placedTiles(game), (word) => valid.has(word)).solved, true);
 });

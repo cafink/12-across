@@ -2,7 +2,6 @@
 // logic lives in the other modules, so this file only deals with the page.
 
 import {
-  BOARD_SIZE,
   RACK_SLOTS,
   checkGame,
   moveTile,
@@ -109,17 +108,19 @@ function render() {
   board.classList.toggle('celebrate', justSolved);
   newGameButton.classList.toggle('next', solved);
 
-  const squares = emptyElements(BOARD_SIZE * BOARD_SIZE, 'square');
+  const { top, left, rows, cols } = game.board;
+  board.style.setProperty('--cols', cols);
+  const squares = emptyElements(rows * cols, 'square');
   squares.forEach((square, i) => {
-    square.dataset.row = Math.floor(i / BOARD_SIZE);
-    square.dataset.col = i % BOARD_SIZE;
+    square.dataset.row = top + Math.floor(i / cols);
+    square.dataset.col = left + (i % cols);
   });
   // Number the tiles in reading order, so the celebration can sweep across 'em.
   const placed = placedTiles(game).sort((a, b) => a.row - b.row || a.col - b.col);
   placed.forEach((tile, order) => {
     const element = tileElement(tile, validTiles);
     element.style.setProperty('--order', order);
-    squares[tile.row * BOARD_SIZE + tile.col].append(element);
+    squares[(tile.row - top) * cols + (tile.col - left)].append(element);
   });
   board.replaceChildren(...squares);
 
@@ -269,7 +270,6 @@ async function loadValidWords() {
 }
 
 async function start() {
-  board.style.setProperty('--board-size', BOARD_SIZE);
   const validLoad = loadValidWords();
   try {
     solvableWords = await loadWords(SOLVABLE_FILE);

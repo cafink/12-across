@@ -2,8 +2,8 @@
 
 import { TILE_COUNT, checkBoard } from './rules.js';
 
-// Just big enough for any solution.
-export const BOARD_SIZE = TILE_COUNT;
+// The board starts just big enough for any solution.
+const START_SIZE = TILE_COUNT;
 export const RACK_SLOTS = TILE_COUNT;
 
 // Fisher-Yates shuffle for the tile rack.
@@ -19,11 +19,13 @@ function shuffle(items, random) {
 // Start a game from a puzzle, with the tiles shuffled into the rack.  `random`
 // is a function like `Math.random`.  Each tile has an ID, so the page can tell
 // same-letter tiles apart.  A tile in the rack has a `slot`, and one on the
-// board has a `row` & `col`.
+// board has a `row` & `col`.  The board covers `rows` rows and `cols` columns,
+// starting from the `top` `left`.
 export function startGame(puzzle, random = Math.random) {
   const slots = shuffle([...Array(RACK_SLOTS).keys()], random);
   return {
     puzzle,
+    board: { top: 0, left: 0, rows: START_SIZE, cols: START_SIZE },
     tiles: puzzle.letters.map((letter, id) => ({ id, letter, slot: slots[id], row: null, col: null })),
   };
 }
@@ -37,8 +39,9 @@ export function rackTiles(game) {
   return game.tiles.filter((tile) => tile.slot !== null);
 }
 
-export function isOnBoard(row, col) {
-  return row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE;
+export function isOnBoard(board, row, col) {
+  const { top, left, rows, cols } = board;
+  return row >= top && row < top + rows && col >= left && col < left + cols;
 }
 
 function isTaken(game, place) {
@@ -52,7 +55,7 @@ function isTaken(game, place) {
 export function moveTile(game, id, place) {
   const valid = 'slot' in place
     ? Number.isInteger(place.slot) && place.slot >= 0 && place.slot < RACK_SLOTS
-    : Number.isInteger(place.row) && Number.isInteger(place.col) && isOnBoard(place.row, place.col);
+    : Number.isInteger(place.row) && Number.isInteger(place.col) && isOnBoard(game.board, place.row, place.col);
   if (!valid || isTaken(game, place)) return false;
 
   const tile = game.tiles.find((candidate) => candidate.id === id);
