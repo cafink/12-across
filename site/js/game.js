@@ -2,8 +2,12 @@
 
 import { TILE_COUNT, checkBoard } from './rules.js';
 
-// The board starts just big enough for any solution.
-const START_SIZE = TILE_COUNT;
+// The board is never smaller than this in either direction.
+export const MIN_SIZE = 8;
+
+// How many empty rows or cols beyond the outermost tiles.
+export const MARGIN = 1;
+
 export const RACK_SLOTS = TILE_COUNT;
 
 // Fisher-Yates shuffle for the tile rack.
@@ -25,7 +29,7 @@ export function startGame(puzzle, random = Math.random) {
   const slots = shuffle([...Array(RACK_SLOTS).keys()], random);
   return {
     puzzle,
-    board: { top: 0, left: 0, rows: START_SIZE, cols: START_SIZE },
+    board: { top: 0, left: 0, rows: MIN_SIZE, cols: MIN_SIZE },
     tiles: puzzle.letters.map((letter, id) => ({ id, letter, slot: slots[id], row: null, col: null })),
   };
 }
@@ -62,7 +66,27 @@ export function moveTile(game, id, place) {
   tile.slot = place.slot ?? null;
   tile.row = place.row ?? null;
   tile.col = place.col ?? null;
+  fitBoard(game);
   return true;
+}
+
+// Return the `[start, size]` of one direction of the board, so that it shows
+// the tiles and margins (but not less than `MIN_SIZE`), moving it as little as
+// possible from `start`.
+function fitLine(start, positions) {
+  if (positions.length === 0) return [start, MIN_SIZE];
+  const first = Math.min(...positions) - MARGIN;
+  const last = Math.max(...positions) + MARGIN;
+  const size = Math.max(MIN_SIZE, last - first + 1);
+  return [Math.min(Math.max(start, last - size + 1), first), size];
+}
+
+// Resize the board to fit the tiles on it.
+function fitBoard(game) {
+  const tiles = placedTiles(game);
+  const [top, rows] = fitLine(game.board.top, tiles.map((tile) => tile.row));
+  const [left, cols] = fitLine(game.board.left, tiles.map((tile) => tile.col));
+  game.board = { top, left, rows, cols };
 }
 
 export function returnAllToRack(game) {

@@ -1,10 +1,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { createRandom } from '../site/js/dice.js';
 import {
   checkGame,
-  isOnBoard,
+  MARGIN,
+  MIN_SIZE,
   RACK_SLOTS,
   moveTile,
   placedTiles,
@@ -12,11 +12,8 @@ import {
   returnAllToRack,
   startGame,
 } from '../site/js/game.js';
-import { checkBoard } from '../site/js/rules.js';
-import { generatePuzzle } from '../site/js/puzzle.js';
-import { SOLVABLE_FILE } from '../site/js/word-files.js';
+import { TILE_COUNT, checkBoard } from '../site/js/rules.js';
 
-const solvable = readFileSync(new URL(`../site/words/${SOLVABLE_FILE}`, import.meta.url), 'utf8').trimEnd().split('\n');
 const puzzle = { letters: [...'aabeiklmnrst'], solution: [] };
 const findOpenSlot = (game) => [...Array(RACK_SLOTS).keys()].find((slot) => !rackTiles(game).some((tile) => tile.slot === slot));
 
@@ -66,15 +63,6 @@ test('placed tiles and rack tiles are separate', () => {
   assert.equal(rackTiles(game).length, 11);
 });
 
-test('every generated solution fits on the board', () => {
-  const random = createRandom(11);
-  const { board } = startGame(puzzle, random);
-  for (let i = 0; i < 20; i++) {
-    const { solution } = generatePuzzle(solvable, { random });
-    assert.ok(solution.every(({ row, col }) => isOnBoard(board, row, col)));
-  }
-});
-
 const lastRowAndCol = (game) => {
   const { top, left, rows, cols } = game.board;
   return [top + rows - 1, left + cols - 1];
@@ -97,8 +85,8 @@ test('a tile moves from the rack to the board and back', () => {
 test('a tile moves around the board and around the rack', () => {
   const game = startGame(puzzle, createRandom(1));
   moveTile(game, 0, { row: 0, col: 0 });
-  assert.equal(moveTile(game, 0, { row: 5, col: 7 }), true);
-  assert.deepEqual(at(game, 0), { slot: null, row: 5, col: 7 });
+  assert.equal(moveTile(game, 0, { row: 5, col: 6 }), true);
+  assert.deepEqual(at(game, 0), { slot: null, row: 5, col: 6 });
   const open = findOpenSlot(game);
   moveTile(game, 1, { row: 1, col: 1 });
   assert.equal(moveTile(game, 2, { slot: open }), true);
@@ -125,10 +113,10 @@ test('tiles can go in the last row and column, but not past the edges', () => {
   const game = startGame(puzzle, createRandom(1));
   const { top, left } = game.board;
   const [bottom, right] = lastRowAndCol(game);
-  assert.equal(moveTile(game, 0, { row: bottom, col: right }), true);
   for (const place of [{ row: bottom + 1, col: left }, { row: top, col: right + 1 }, { row: top - 1, col: left }, { row: top, col: left - 1 }]) {
     assert.equal(moveTile(game, 1, place), false, JSON.stringify(place));
   }
+  assert.equal(moveTile(game, 0, { row: bottom, col: right }), true);
   for (const slot of [-1, RACK_SLOTS]) assert.equal(moveTile(game, 1, { slot }), false);
 });
 
@@ -141,6 +129,59 @@ test('a solution against the bottom right corner of the board is solved', () => 
   place(game, solution, bottom - solution.length + 1, right - solution[0].length + 1);
   const valid = new Set(['typical', 'toga', 'box']);
   assert.equal(checkBoard(placedTiles(game), (word) => valid.has(word)).solved, true);
+});
+
+test('a new game starts with the smallest board', () => {
+  const game = startGame(puzzle, createRandom(1));
+  assert.deepEqual(game.board, { top: 0, left: 0, rows: MIN_SIZE, cols: MIN_SIZE });
+});
+
+test('the board stays put when a tile lands away from its edges', () => {
+  const game = startGame(puzzle, createRandom(1));
+  moveTile(game, 0, { row: MARGIN, col: MIN_SIZE - 1 - MARGIN });
+  assert.deepEqual(game.board, { top: 0, left: 0, rows: MIN_SIZE, cols: MIN_SIZE });
+});
+
+test('the smallest board slides to keep a margin around a tile at its edge', () => {
+  const game = startGame(puzzle, createRandom(1));
+  moveTile(game, 0, { row: 0, col: MIN_SIZE - 1 });
+  assert.deepEqual(game.board, { top: -MARGIN, left: MARGIN, rows: MIN_SIZE, cols: MIN_SIZE });
+});
+
+// Place tiles in a line, one after another, starting at `row` & `col` and
+// stepping by `down` & `across`.
+function placeLine(game, count, row, col, down, across) {
+  for (let i = 0; i < count; i++) {
+    const square = { row: row + i * down, col: col + i * across };
+    assert.equal(moveTile(game, i, square), true, JSON.stringify(square));
+  }
+}
+
+test('the board grows in each direction to keep a margin around the tiles', () => {
+  for (const [down, across] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
+    const game = startGame(puzzle, createRandom(1));
+    placeLine(game, TILE_COUNT, 3, 3, down, across);
+    const { top, left } = game.board;
+    const [bottom, right] = lastRowAndCol(game);
+    const lines = placedTiles(game).map((tile) => (down ? tile.row : tile.col));
+    const expected = [Math.min(...lines) - MARGIN, Math.max(...lines) + MARGIN];
+    assert.deepEqual(down ? [top, bottom] : [left, right], expected, `${down},${across}`);
+  }
+});
+
+test('the board shrinks back as tiles leave its edges', () => {
+  const game = startGame(puzzle, createRandom(1));
+  placeLine(game, TILE_COUNT, 3, 0, 0, 1);
+  for (let id = TILE_COUNT - 1; id > 0; id--) moveTile(game, id, { slot: findOpenSlot(game) });
+  assert.deepEqual(game.board, { top: 0, left: -MARGIN, rows: MIN_SIZE, cols: MIN_SIZE });
+});
+
+test('clearing the board leaves the smallest board', () => {
+  const game = startGame(puzzle, createRandom(1));
+  placeLine(game, TILE_COUNT, 0, 0, 1, 0);
+  returnAllToRack(game);
+  assert.equal(game.board.rows, MIN_SIZE);
+  assert.equal(game.board.cols, MIN_SIZE);
 });
 
 test('returning all tiles fills empty slots in reading order', () => {
