@@ -84,12 +84,18 @@ h1 {
   display: none;
 }
 
-/* Number of cols comes from the game, and is set as the board is drawn. */
+/* The numbers of rows & cols come from the game, and are set as the board is
+   drawn.  Squares are sized so the board's longer side is as long as the page
+   is wide.  A narrower board is centered. */
 #board {
+  --gap: 2px;
+  --longer: max(var(--rows), var(--cols));
+  --square-width: calc((100% - (var(--longer) - 1) * var(--gap)) / var(--longer));
   display: grid;
   grid-template-columns: repeat(var(--cols), 1fr);
-  gap: 2px;
-  margin-bottom: 1rem;
+  gap: var(--gap);
+  width: calc(var(--cols) * var(--square-width) + (var(--cols) - 1) * var(--gap));
+  margin: 0 auto 1rem;
 }
 
 .square {
