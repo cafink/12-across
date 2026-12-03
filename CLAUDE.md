@@ -12,7 +12,8 @@ An any-time browser word game: roll 12 letters, then arrange them into one conne
 
 All tooling runs in Docker; don't run Node on the host.
 
-- `./dev test` runs the tests (Node's built-in `node:test`).
+- `./dev test` runs the unit tests (Node's built-in `node:test`).
+- `./dev browser` runs the browser tests in `test/browser/`, which play the game in headless Chromium.  Run them after changing anything the page shows or how it responds, since the unit tests don't load the page.
 - `./dev serve` serves the site at http://localhost:8000.
 - `./dev words` rebuilds the word lists.  Run it after changing anything in `data/`, and commit the results.
 - `./dev bench` measures puzzle generation.  Run it after changing the solver, the dice or the word lists, because the tests only use a small sample of rolls.

@@ -8,7 +8,8 @@ The game runs entirely in the browser using plain HTML, CSS and JavaScript, with
 
 ```sh
 ./dev serve   # serve the site at http://localhost:8000
-./dev test    # run the tests
+./dev test    # run the unit tests
+./dev browser # run the browser tests in headless Chromium
 ./dev words   # rebuild the word lists
 ./dev bench   # measure puzzle generation
 ```
