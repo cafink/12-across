@@ -238,6 +238,11 @@ button {
   animation-delay: calc(var(--order) * 60ms);
 }
 
+/* Otherwise the scaling overrides a dragged tile's movement. */
+#board.celebrate .tile.dragging {
+  animation: none;
+}
+
 @keyframes solved-wave {
   from {
     background: var(--valid);
