@@ -6,6 +6,7 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { TILE_COUNT } from '../../site/js/rules.js';
 import { createStaticServer } from '../../tools/serve.js';
 
 const SITE = fileURLToPath(new URL('../../site', import.meta.url));
@@ -21,7 +22,7 @@ const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 
 // Call `check` until it returns something truthy, and return that.  A check
 // that throws counts as not ready yet.  Give up after `ms`.
-async function waitFor(check, what, ms = 10000) {
+export async function waitFor(check, what, ms = 10000) {
   const end = Date.now() + ms;
   for (;;) {
     const value = await Promise.resolve().then(check).catch(() => null);
@@ -65,25 +66,54 @@ class Page {
     return result.value;
   }
 
-  // Load the page, then wait for a new game to be dealt.
-  async load() {
+  // Open the page, then wait until the new page has replaced the last one (but
+  // don't wait for a game to be dealt).
+  async open() {
+    await this.evaluate('window.stale = true');
     await this.send('Page.navigate', { url: `${this.#origin}/` });
-    await waitFor(() => this.evaluate(`document.querySelectorAll('#rack .tile').length === 12`), 'a new game');
+    await waitFor(() => this.evaluate(`!window.stale && document.readyState !== 'loading'`), 'the page to open');
+  }
+
+  // Open the page, then wait for a new game to be dealt.
+  async load() {
+    await this.open();
+    await waitFor(() => this.evaluate(`document.querySelectorAll('#rack .tile').length === ${TILE_COUNT}`), 'a new game');
+  }
+
+  // Return an element's edges & size onscreen.
+  async box(selector) {
+    const box = await this.evaluate(`(() => {
+      const box = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect();
+      return box && { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width, height: box.height };
+    })()`);
+    if (!box) throw new Error(`Nothing matches ${selector}`);
+    return box;
   }
 
   // Return the center of an element.
   async center(selector) {
-    const point = await this.evaluate(`(() => {
-      const box = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect();
-      return box && { x: box.x + box.width / 2, y: box.y + box.height / 2 };
-    })()`);
-    if (!point) throw new Error(`Nothing matches ${selector}`);
-    return point;
+    const { left, top, width, height } = await this.box(selector);
+    return { x: left + width / 2, y: top + height / 2 };
   }
 
   // Return the letter on the tile in a square or slot (null if there is none).
   letterIn(selector) {
     return this.evaluate(`document.querySelector(${JSON.stringify(selector)})?.querySelector('.tile')?.textContent ?? null`);
+  }
+
+  // Return the board's first row and column and its size, from its squares.
+  async board() {
+    return this.evaluate(`(() => {
+      const squares = [...document.querySelectorAll('#board .square')];
+      const rows = squares.map((square) => +square.dataset.row);
+      const cols = squares.map((square) => +square.dataset.col);
+      return {
+        top: Math.min(...rows),
+        left: Math.min(...cols),
+        rows: new Set(rows).size,
+        cols: new Set(cols).size,
+      };
+    })()`);
   }
 
   // How many tiles are on the board and in the rack?
@@ -109,37 +139,81 @@ class Page {
     return slot(number);
   }
 
-  async click(selector) {
+  // Click an element.  A `wobble` moves the mouse that many pixels while the
+  // button is down, as a shaky hand would.
+  async click(selector, wobble = { x: 0, y: 0 }) {
     await this.#useTouch(false);
-    const { x, y } = await this.center(selector);
-    const press = { x, y, button: 'left', clickCount: 1 };
-    await this.send('Input.dispatchMouseEvent', { type: 'mousePressed', buttons: 1, ...press });
-    await this.send('Input.dispatchMouseEvent', { type: 'mouseReleased', buttons: 0, ...press });
+    const press = await this.center(selector);
+    const release = { x: press.x + wobble.x, y: press.y + wobble.y };
+    await this.#mouse('mousePressed', press, 1);
+    if (wobble.x || wobble.y) await this.#mouse('mouseMoved', release, 1);
+    await this.#mouse('mouseReleased', release, 0);
   }
 
-  // Drag from one element to another, or to a point.
-  async drag(from, to) {
-    await this.#useTouch(false);
-    const [start, end] = await this.#ends(from, to);
-    const move = (point, buttons) => this.send('Input.dispatchMouseEvent', { type: 'mouseMoved', button: 'left', buttons, ...point });
-    await move(start, 0);
-    await this.send('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1, ...start });
-    for (const point of steps(start, end)) await move(point, 1);
-    await this.send('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', buttons: 0, clickCount: 1, ...end });
-  }
-
-  async touchDrag(from, to) {
+  // Tap an element with a finger.
+  async tap(selector) {
     await this.#useTouch(true);
-    const [start, end] = await this.#ends(from, to);
-    await this.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
-    for (const point of steps(start, end)) {
-      await this.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [point] });
-    }
-    await this.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await this.#finger('touchStart', [await this.center(selector)]);
+    await this.#finger('touchEnd', []);
   }
 
-  async #ends(from, to) {
-    return [await this.center(from), typeof to === 'string' ? await this.center(to) : to];
+  // Start dragging an element, and return `moveTo`, `release` and `cancel` for
+  // the rest of the drag.  `moveTo` carries the element's center to another
+  // element or a point.  Options:
+  // - `touch`: drag with a finger instead of the mouse.  Only a finger drag can
+  //   be cancelled.
+  // - `grab`: where to hold the element, as fractions of its width and height.
+  //   The middle is { x: 0.5, y: 0.5 }.
+  async startDrag(from, { touch = false, grab = { x: 0.5, y: 0.5 } } = {}) {
+    await this.#useTouch(touch);
+    const box = await this.box(from);
+    let at = { x: box.left + box.width * grab.x, y: box.top + box.height * grab.y };
+    const offset = { x: at.x - (box.left + box.width / 2), y: at.y - (box.top + box.height / 2) };
+    if (touch) {
+      await this.#finger('touchStart', [at]);
+    } else {
+      await this.#mouse('mouseMoved', at, 0);
+      await this.#mouse('mousePressed', at, 1);
+    }
+    return {
+      moveTo: async (to) => {
+        const center = typeof to === 'string' ? await this.center(to) : to;
+        const end = { x: center.x + offset.x, y: center.y + offset.y };
+        for (const point of steps(at, end)) {
+          if (touch) await this.#finger('touchMove', [point]);
+          else await this.#mouse('mouseMoved', point, 1);
+        }
+        at = end;
+        await this.#nextFrame();
+      },
+      release: () => (touch ? this.#finger('touchEnd', []) : this.#mouse('mouseReleased', at, 0)),
+      cancel: () => this.#finger('touchCancel', []),
+    };
+  }
+
+  // Drag an element to another element or a point, with the options of
+  // `startDrag`.
+  async drag(from, to, options) {
+    const drag = await this.startDrag(from, options);
+    await drag.moveTo(to);
+    await drag.release();
+  }
+
+  // Wait until the page has drawn a frame, since moves are handled in step
+  // with the screen, after the DevTools command has already returned.
+  #nextFrame() {
+    return this.send('Runtime.evaluate', {
+      expression: 'new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)))',
+      awaitPromise: true,
+    });
+  }
+
+  #mouse(type, point, buttons) {
+    return this.send('Input.dispatchMouseEvent', { type, button: 'left', buttons, clickCount: 1, ...point });
+  }
+
+  #finger(type, touchPoints) {
+    return this.send('Input.dispatchTouchEvent', { type, touchPoints });
   }
 
   // Required by touch events.
@@ -197,7 +271,9 @@ export async function openBrowser() {
     chromium.kill();
     await exited;
     server.close();
-    await rm(profile, { recursive: true, force: true });
+    // Chromium's helper processes can still be writing to the profile for a
+    // moment after it exits, so retry if the folder isn't empty yet.
+    await rm(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   };
   return page;
 }
