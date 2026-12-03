@@ -30,7 +30,7 @@ function place(game, lines, rowOffset = 0, colOffset = 0) {
 
 test('a new game starts with every tile in the rack', () => {
   const game = startGame(puzzle, createRandom(1));
-  assert.equal(rackTiles(game).length, 12);
+  assert.equal(rackTiles(game).length, TILE_COUNT);
   assert.deepEqual(placedTiles(game), []);
 });
 
@@ -51,7 +51,7 @@ test('the same random function gives the same rack', () => {
 
 test('every tile has its own id, even with repeated letters', () => {
   const ids = startGame(puzzle, createRandom(1)).tiles.map(({ id }) => id);
-  assert.equal(new Set(ids).size, 12);
+  assert.equal(new Set(ids).size, TILE_COUNT);
 });
 
 test('placed tiles and rack tiles are separate', () => {
@@ -60,7 +60,7 @@ test('placed tiles and rack tiles are separate', () => {
   game.tiles[0].row = 3;
   game.tiles[0].col = 4;
   assert.deepEqual(placedTiles(game).map(({ id }) => id), [0]);
-  assert.equal(rackTiles(game).length, 11);
+  assert.equal(rackTiles(game).length, TILE_COUNT - 1);
 });
 
 const lastRowAndCol = (game) => {
@@ -228,7 +228,7 @@ test('a complete board of valid words is solved, with every tile lit', () => {
   place(game, ['.....t.', '....box', '.....g.', 'typical']);
   const { solved, validTiles } = checkGame(game, inSmallList);
   assert.equal(solved, true);
-  assert.equal(validTiles.size, 12);
+  assert.equal(validTiles.size, TILE_COUNT);
 });
 
 test('a solved board lists its words in reading order', () => {

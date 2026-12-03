@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { MIN_WORD_LENGTH, TILE_COUNT } from '../site/js/rules.js';
 import { SOLVABLE_FILE, VALID_FILE } from '../site/js/word-files.js';
 import { NOTICE_FILE, buildWordLists } from '../tools/build-words.js';
 
@@ -22,9 +23,13 @@ const valid = readList(VALID_FILE);
 const solvableSet = new Set(solvable);
 const validSet = new Set(valid);
 
+// An allowed word using lowercase letters, from the shortest that comports with
+// the rules to one that uses every tile.
+const WORD = new RegExp(`^[a-z]{${MIN_WORD_LENGTH},${TILE_COUNT}}$`);
+
 for (const [name, words] of [['solvability', solvable], ['validation', valid]]) {
-  test(`the ${name} list contains only lowercase words of 3 to 12 letters`, () => {
-    assert.deepEqual(words.filter((word) => !/^[a-z]{3,12}$/.test(word)), []);
+  test(`the ${name} list contains only lowercase words of ${MIN_WORD_LENGTH} to ${TILE_COUNT} letters`, () => {
+    assert.deepEqual(words.filter((word) => !WORD.test(word)), []);
   });
 
   test(`the ${name} list is sorted with no duplicates`, () => {

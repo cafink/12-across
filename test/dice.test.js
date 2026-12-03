@@ -6,6 +6,7 @@ import {
   rollAnyLetters,
   rollDice,
 } from '../site/js/dice.js';
+import { TILE_COUNT } from '../site/js/rules.js';
 
 const VOWELS = new Set('aeiou');
 const SEEDS = Array.from({ length: 2000 }, (_, i) => i);
@@ -30,7 +31,7 @@ function fromSeparateDice(letters, dice) {
 }
 
 test('there are 12 dice with 6 lowercase faces each', () => {
-  assert.equal(DICE.length, 12);
+  assert.equal(DICE.length, TILE_COUNT);
   for (const die of DICE) assert.match(die, /^[a-z]{6}$/);
 });
 
@@ -51,7 +52,7 @@ test('random numbers are from 0 up to but not including 1', () => {
 test('a dice roll is 12 letters in alphabetical order', () => {
   for (const seed of SEEDS.slice(0, 100)) {
     const letters = rollDice(createRandom(seed));
-    assert.equal(letters.length, 12);
+    assert.equal(letters.length, TILE_COUNT);
     assert.deepEqual(letters, [...letters].sort());
   }
 });
@@ -97,7 +98,7 @@ test('every face of every die eventually comes up', () => {
 test('an any-letters roll is 12 letters in alphabetical order', () => {
   for (const seed of SEEDS.slice(0, 100)) {
     const letters = rollAnyLetters(createRandom(seed));
-    assert.equal(letters.length, 12);
+    assert.equal(letters.length, TILE_COUNT);
     for (const letter of letters) assert.match(letter, /^[a-z]$/);
     assert.deepEqual(letters, [...letters].sort());
   }
