@@ -2,9 +2,9 @@
 //
 // The solvability list holds ordinary words.  The solver uses it to guarantee
 // that every puzzle has a "fair" solution.  The validation list determines
-// whichnwords a player can use, so it's much larger.  Every solvability word
+// which words a player can use, so it's much larger.  Every solvability word
 // must also be a validation word.
-import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { MIN_WORD_LENGTH, TILE_COUNT } from '../site/js/rules.js';
@@ -73,6 +73,15 @@ function writeWordList(path, words) {
   writeFileSync(path, `${words.join('\n')}\n`);
 }
 
+// Remove outdated wordlists.
+export function removeOtherVersions(dir) {
+  const current = [SOLVABLE_FILE, VALID_FILE];
+  for (const name of readdirSync(dir)) {
+    const isList = /^(solvable|valid)-v\d+\.txt$/.test(name);
+    if (isList && !current.includes(name)) unlinkSync(join(dir, name));
+  }
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const root = fileURLToPath(new URL('..', import.meta.url));
   const out = join(root, 'site', 'words');
@@ -82,6 +91,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   writeWordList(join(out, SOLVABLE_FILE), solvable);
   writeWordList(join(out, VALID_FILE), valid);
   copyFileSync(join(root, 'data', 'sources', 'scowl', 'Copyright'), join(out, NOTICE_FILE));
+
+  removeOtherVersions(out);
 
   console.log(`${SOLVABLE_FILE}: ${solvable.length} words`);
   console.log(`${VALID_FILE}: ${valid.length} words`);

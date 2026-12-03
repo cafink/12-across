@@ -1,9 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { SOLVABLE_FILE, VALID_FILE } from '../site/js/word-files.js';
-import { NOTICE_FILE, buildWordLists } from '../tools/build-words.js';
+import { NOTICE_FILE, buildWordLists, removeOtherVersions } from '../tools/build-words.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 
@@ -66,4 +68,16 @@ test('the SCOWL notice is published unchanged', () => {
   const source = readFileSync(`${root}data/sources/scowl/Copyright`);
   const published = readFileSync(`${root}site/words/${NOTICE_FILE}`);
   assert.ok(source.equals(published));
+});
+
+test('building removes the lists of other versions, and nothing else', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'words-'));
+  try {
+    const kept = [SOLVABLE_FILE, VALID_FILE, NOTICE_FILE, 'notes.txt'].sort();
+    for (const name of [...kept, 'solvable-v0.txt', 'valid-v0.txt']) writeFileSync(join(dir, name), '');
+    removeOtherVersions(dir);
+    assert.deepEqual(readdirSync(dir).sort(), kept);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
