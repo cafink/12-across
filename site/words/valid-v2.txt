@@ -43263,6 +43263,8 @@ enates
 enatic
 enation
 enations
+enbies
+enby
 encaenia
 encage
 encaged
@@ -56376,7 +56378,9 @@ glistered
 glistering
 glisters
 glitch
+glitched
 glitches
+glitching
 glitchy
 glitter
 glitterati
@@ -106913,6 +106917,7 @@ punka
 punkah
 punkahs
 punkas
+punked
 punker
 punkers
 punkest
@@ -106925,6 +106930,7 @@ punkiest
 punkin
 punkiness
 punkinesses
+punking
 punkins
 punkish
 punks
@@ -128545,6 +128551,8 @@ sporicidal
 sporicide
 sporicides
 sporing
+spork
+sporks
 sporocarp
 sporocarps
 sporocyst
