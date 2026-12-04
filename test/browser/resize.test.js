@@ -83,3 +83,28 @@ test('Clear Board brings back the smallest board', async () => {
   const { rows, cols } = await page.board();
   assert.deepEqual([rows, cols], [MIN_SIZE, MIN_SIZE]);
 });
+
+test('letters on the board shrink with its squares', async () => {
+  // Return the size of a board tile's letter, and its share of the tile's width.
+  const letter = () => page.evaluate(`(() => {
+    const tile = document.querySelector('#board .tile');
+    const size = parseFloat(getComputedStyle(tile).fontSize);
+    return { size, share: size / tile.getBoundingClientRect().width };
+  })()`);
+  await page.drag(`${await page.filledSlot()} .tile`, square(3, 3));
+  const before = await letter();
+  await placeLine(MIN_SIZE, 'across');
+  const after = await letter();
+  assert.ok(after.size < before.size, `${after.size}px isn't smaller than ${before.size}px`);
+  assert.ok(Math.abs(after.share - before.share) < 0.02, `${after.share} vs ${before.share}`);
+});
+
+test('tiles in the rack have letters in the same proportion as on the board', async () => {
+  // Return a letter's share of its tile's width.
+  const share = (selector) => page.evaluate(`(() => {
+    const tile = document.querySelector(${JSON.stringify(selector)});
+    return parseFloat(getComputedStyle(tile).fontSize) / tile.getBoundingClientRect().width;
+  })()`);
+  await page.drag(`${await page.filledSlot()} .tile`, square(3, 3));
+  assert.ok(Math.abs((await share('#rack .tile')) - (await share('#board .tile'))) < 0.02);
+});
