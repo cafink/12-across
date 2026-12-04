@@ -53,6 +53,12 @@ footer {
   font-size: 0.875rem;
 }
 
+/* Sizes inside the page can be given as fractions of its width (cqi).  Unlike
+   %ages, cqi works for font sizes. */
+main {
+  container-type: inline-size;
+}
+
 summary {
   cursor: pointer;
 }
@@ -84,12 +90,31 @@ h1 {
   display: none;
 }
 
-/* The board's size comes from game.js, so it's only defined once. */
+/* The numbers of rows & cols come from the game, and are set as the board is
+   drawn.  Squares are sized so the board's longer side is as long as the page
+   is wide.  A narrower board is centered. */
 #board {
+  --gap: 2px;
+  --longer: max(var(--rows), var(--cols));
+  --tile-width: calc((100cqi - (var(--longer) - 1) * var(--gap)) / var(--longer));
   display: grid;
-  grid-template-columns: repeat(var(--board-size), 1fr);
-  gap: 2px;
-  margin-bottom: 1rem;
+  grid-template-columns: repeat(var(--cols), 1fr);
+  gap: var(--gap);
+  width: calc(var(--cols) * var(--tile-width) + (var(--cols) - 1) * var(--gap));
+  margin: 0 auto 1rem;
+  position: relative;
+}
+
+/* While the board slides into a new size/position, squares "slide in" from past
+   its edges, so hide anything outside the edges until everything is in place. */
+#board.sliding {
+  overflow: clip;
+}
+
+/* A stand-in for a square that has left the board, placed just outside its
+   "real" edge, where it can slide out of view. */
+.square.leaving {
+  position: absolute;
 }
 
 .square {
@@ -102,21 +127,30 @@ h1 {
   background: var(--drop-line);
 }
 
+/* The rack spans the page width. */
 #rack {
+  --cols: 6;
+  --gap: 0.4rem;
+  --padding: 0.5rem;
+  --tile-width: calc((100cqi - 2 * var(--padding) - (var(--cols) - 1) * var(--gap)) / var(--cols));
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 0.4rem;
+  grid-template-columns: repeat(var(--cols), 1fr);
+  gap: var(--gap);
   min-height: 3rem;
-  padding: 0.5rem;
+  padding: var(--padding);
   border-radius: 6px;
   background: var(--rack);
   margin-bottom: 1rem;
 }
 
+/* Tiles fill their square/slot.  Letters are sized by `--tile-width`, set by
+   the board & rack. */
 .tile {
   display: flex;
   align-items: center;
   justify-content: center;
+  height: 100%;
+  box-sizing: border-box;
   aspect-ratio: 1;
   border: 1px solid var(--tile-edge);
   border-radius: 4px;
@@ -125,24 +159,13 @@ h1 {
   font-weight: 700;
   text-transform: uppercase;
   user-select: none;
-}
-
-.square .tile {
-  height: 100%;
-  box-sizing: border-box;
-  font-size: clamp(0.7rem, 3.5vw, 1.1rem);
+  font-size: calc(var(--tile-width) * 0.5);
 }
 
 .slot {
   aspect-ratio: 1;
   border-radius: 4px;
   background: var(--slot);
-}
-
-.slot .tile {
-  height: 100%;
-  box-sizing: border-box;
-  font-size: clamp(1rem, 5vw, 1.5rem);
 }
 
 button {
@@ -230,6 +253,11 @@ button {
   z-index: 1;
   animation: solved-wave 400ms ease-out both;
   animation-delay: calc(var(--order) * 60ms);
+}
+
+/* Otherwise the scaling overrides a dragged tile's movement. */
+#board.celebrate .tile.dragging {
+  animation: none;
 }
 
 @keyframes solved-wave {

@@ -4,13 +4,18 @@ set -eu
 cd "$(dirname "$0")"
 
 IMAGE=12-across-dev
+BROWSER_IMAGE=12-across-browser
 
 usage() {
   cat <<'EOF'
 Usage: ./dev <command>
 
 Commands:
-  test [args]   Run the tests.  Extra arguments go to `node --test`.
+  test [args]   Run the unit tests.  Extra arguments go to `node --test`, in
+                place of the default test/*.test.js.
+  browser [args]
+                Run the browser tests in headless Chromium.  Extra arguments
+                go to `node --test`, in place of test/browser/*.test.js.
   words         Rebuild the word lists in site/words/.
   bench [rolls] Measure puzzle generation.  Defaults to 1000 rolls.
   serve         Serve the site at http://localhost:8000.
@@ -21,7 +26,7 @@ EOF
 # Run a container with the project mounted at /app.  The arguments go straight
 # to `docker run`, so they include any options, the image and the command.
 in_container() {
-  docker build -q -t "$IMAGE" . > /dev/null
+  docker build -q --target dev -t "$IMAGE" . > /dev/null
   exec docker run --rm --init \
     --user "$(id -u):$(id -g)" \
     --mount type=bind,src="$PWD",target=/app \
@@ -31,7 +36,14 @@ in_container() {
 case "${1:-}" in
   test)
     shift
+    [ $# -gt 0 ] || set -- 'test/*.test.js'
     in_container "$IMAGE" node --test "$@"
+    ;;
+  browser)
+    shift
+    [ $# -gt 0 ] || set -- 'test/browser/*.test.js'
+    docker build -q --target browser -t "$BROWSER_IMAGE" . > /dev/null
+    in_container --env HOME=/tmp "$BROWSER_IMAGE" node --test "$@"
     ;;
   words)
     in_container "$IMAGE" node tools/build-words.js

@@ -2,8 +2,12 @@
 
 import { TILE_COUNT, checkBoard } from './rules.js';
 
-// Just big enough for any solution.
-export const BOARD_SIZE = TILE_COUNT;
+// The board is never smaller than this in either direction.
+export const MIN_SIZE = 8;
+
+// How many empty rows or cols beyond the outermost tiles.
+export const MARGIN = 1;
+
 export const RACK_SLOTS = TILE_COUNT;
 
 // Fisher-Yates shuffle for the tile rack.
@@ -19,11 +23,13 @@ function shuffle(items, random) {
 // Start a game from a puzzle, with the tiles shuffled into the rack.  `random`
 // is a function like `Math.random`.  Each tile has an ID, so the page can tell
 // same-letter tiles apart.  A tile in the rack has a `slot`, and one on the
-// board has a `row` & `col`.
+// board has a `row` & `col`.  The board covers `rows` rows and `cols` columns,
+// starting from the `top` `left`.
 export function startGame(puzzle, random = Math.random) {
   const slots = shuffle([...Array(RACK_SLOTS).keys()], random);
   return {
     puzzle,
+    board: { top: 0, left: 0, rows: MIN_SIZE, cols: MIN_SIZE },
     tiles: puzzle.letters.map((letter, id) => ({ id, letter, slot: slots[id], row: null, col: null })),
   };
 }
@@ -37,8 +43,9 @@ export function rackTiles(game) {
   return game.tiles.filter((tile) => tile.slot !== null);
 }
 
-export function isOnBoard(row, col) {
-  return row >= 0 && row < BOARD_SIZE && col >= 0 && col < BOARD_SIZE;
+export function isOnBoard(board, row, col) {
+  const { top, left, rows, cols } = board;
+  return row >= top && row < top + rows && col >= left && col < left + cols;
 }
 
 function isTaken(game, place) {
@@ -52,14 +59,34 @@ function isTaken(game, place) {
 export function moveTile(game, id, place) {
   const valid = 'slot' in place
     ? Number.isInteger(place.slot) && place.slot >= 0 && place.slot < RACK_SLOTS
-    : Number.isInteger(place.row) && Number.isInteger(place.col) && isOnBoard(place.row, place.col);
+    : Number.isInteger(place.row) && Number.isInteger(place.col) && isOnBoard(game.board, place.row, place.col);
   if (!valid || isTaken(game, place)) return false;
 
   const tile = game.tiles.find((candidate) => candidate.id === id);
   tile.slot = place.slot ?? null;
   tile.row = place.row ?? null;
   tile.col = place.col ?? null;
+  fitBoard(game);
   return true;
+}
+
+// Return the `[start, size]` of one direction of the board, so that it shows
+// the tiles and margins (but not less than `MIN_SIZE`), moving it as little as
+// possible from `start`.
+function fitLine(start, positions) {
+  if (positions.length === 0) return [start, MIN_SIZE];
+  const first = Math.min(...positions) - MARGIN;
+  const last = Math.max(...positions) + MARGIN;
+  const size = Math.max(MIN_SIZE, last - first + 1);
+  return [Math.min(Math.max(start, last - size + 1), first), size];
+}
+
+// Resize the board to fit the tiles on it.
+function fitBoard(game) {
+  const tiles = placedTiles(game);
+  const [top, rows] = fitLine(game.board.top, tiles.map((tile) => tile.row));
+  const [left, cols] = fitLine(game.board.left, tiles.map((tile) => tile.col));
+  game.board = { top, left, rows, cols };
 }
 
 export function returnAllToRack(game) {

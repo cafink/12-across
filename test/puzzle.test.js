@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DICE, createRandom } from '../site/js/dice.js';
 import { generatePuzzle } from '../site/js/puzzle.js';
-import { checkBoard } from '../site/js/rules.js';
+import { TILE_COUNT, checkBoard } from '../site/js/rules.js';
 import { SOLVABLE_FILE } from '../site/js/word-files.js';
 
 const solvable = readFileSync(new URL(`../site/words/${SOLVABLE_FILE}`, import.meta.url), 'utf8').trimEnd().split('\n');
@@ -14,14 +14,14 @@ const isSolution = ({ letters, solution }) =>
 
 test('a dice puzzle comes with a valid solution', () => {
   const puzzle = generatePuzzle(solvable, { random: createRandom(3) });
-  assert.equal(puzzle.letters.length, 12);
+  assert.equal(puzzle.letters.length, TILE_COUNT);
   assert.ok(puzzle.letters.every((letter) => DICE.some((die) => die.includes(letter))));
   assert.ok(isSolution(puzzle));
 });
 
 test('an any-letters puzzle comes with a valid solution', () => {
   const puzzle = generatePuzzle(solvable, { anyLetters: true, random: createRandom(3) });
-  assert.equal(puzzle.letters.length, 12);
+  assert.equal(puzzle.letters.length, TILE_COUNT);
   assert.ok(isSolution(puzzle));
 });
 
