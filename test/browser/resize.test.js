@@ -4,7 +4,7 @@
 import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MARGIN, MIN_SIZE } from '../../site/js/game.js';
-import { openBrowser, square } from './browser.js';
+import { openBrowser, square, waitFor } from './browser.js';
 
 let page;
 
@@ -89,7 +89,7 @@ test('letters on the board shrink with its squares', async () => {
   const letter = () => page.evaluate(`(() => {
     const tile = document.querySelector('#board .tile');
     const size = parseFloat(getComputedStyle(tile).fontSize);
-    return { size, share: size / tile.getBoundingClientRect().width };
+    return { size, share: size / tile.offsetWidth };
   })()`);
   await page.drag(`${await page.filledSlot()} .tile`, square(3, 3));
   const before = await letter();
@@ -103,8 +103,109 @@ test('tiles in the rack have letters in the same proportion as on the board', as
   // Return a letter's share of its tile's width.
   const share = (selector) => page.evaluate(`(() => {
     const tile = document.querySelector(${JSON.stringify(selector)});
-    return parseFloat(getComputedStyle(tile).fontSize) / tile.getBoundingClientRect().width;
+    return parseFloat(getComputedStyle(tile).fontSize) / tile.offsetWidth;
   })()`);
   await page.drag(`${await page.filledSlot()} .tile`, square(3, 3));
   assert.ok(Math.abs((await share('#rack .tile')) - (await share('#board .tile'))) < 0.02);
+});
+
+// Record every square that starts sliding after this is called, as "row,col".
+// Stand-ins for squares leaving the board are recorded as "row,col leaving".
+const watchSlides = () => page.evaluate(`(() => {
+  window.slid = [];
+  const animate = Element.prototype.animate;
+  Element.prototype.animate = function (...args) {
+    const leaving = this.classList.contains('leaving') ? ' leaving' : '';
+    window.slid.push(this.dataset.row + ',' + this.dataset.col + leaving);
+    return animate.apply(this, args);
+  };
+})()`);
+
+const slid = () => page.evaluate('window.slid');
+
+// Place a tile, then drop another on the board's right edge, which moves the
+// board.  Return the squares with tiles.
+async function moveBoard() {
+  await page.drag(`${await page.filledSlot()} .tile`, square(3, 3));
+  await watchSlides();
+  const { left, cols } = await page.board();
+  const edge = [3, left + cols - 1];
+  await page.drag(`${await page.filledSlot()} .tile`, square(...edge));
+  return ['3,3', edge.join(',')];
+}
+
+test('when the board moves, every square slides, carrying the tiles', async () => {
+  const tiles = await moveBoard();
+  const places = (await slid()).filter((place) => !place.endsWith('leaving'));
+  const { rows, cols } = await page.board();
+  assert.equal(new Set(places).size, rows * cols);
+  assert.equal(places.length, rows * cols);
+  assert.ok(tiles.every((place) => places.includes(place)));
+});
+
+test('squares that leave the board slide out, then are removed', async () => {
+  const { top, rows } = await page.board();
+  await moveBoard();
+  const leaving = (await slid()).filter((place) => place.endsWith('leaving'));
+  assert.equal(leaving.length, rows, 'a column leaves');
+  assert.ok(leaving.every((place) => Number(place.split(',')[0]) >= top));
+  await waitFor(async () => (await page.evaluate("document.querySelectorAll('.leaving').length")) === 0, 'the stand-ins to go');
+});
+
+test('the board clips squares at its edges only while they slide', async () => {
+  const clipped = () => page.evaluate(`getComputedStyle(document.querySelector('#board')).overflow === 'clip'`);
+  await page.send('Animation.enable');
+  await page.send('Animation.setPlaybackRate', { playbackRate: 0.05 });
+  try {
+    await moveBoard();
+    assert.equal(await clipped(), true);
+  } finally {
+    await page.send('Animation.setPlaybackRate', { playbackRate: 1 });
+  }
+  await waitFor(async () => !(await clipped()), 'the clipping to end');
+});
+
+test('a move that leaves the board alone slides nothing', async () => {
+  await page.drag(`${await page.filledSlot()} .tile`, square(3, 3));
+  await watchSlides();
+  await page.drag(`${await page.filledSlot()} .tile`, square(4, 4));
+  assert.deepEqual(await slid(), []);
+});
+
+test('with reduced motion, nothing slides', async () => {
+  await page.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+  try {
+    await moveBoard();
+    assert.deepEqual(await slid(), []);
+  } finally {
+    await page.send('Emulation.setEmulatedMedia', { features: [] });
+  }
+});
+
+test('a board change during a slide starts from where the squares are', async () => {
+  await page.drag(`${await page.filledSlot()} .tile`, square(3, 3));
+  const newGame = await page.center('#new-game');
+  const pitch = (await page.box(square(0, 1))).left - (await page.box(square(0, 0))).left;
+  await page.send('Animation.enable');
+  await page.send('Animation.setPlaybackRate', { playbackRate: 0.05 });
+  try {
+    // Slide the board a column left, so the column that left has stand-ins.
+    const { left, cols } = await page.board();
+    await page.drag(`${await page.filledSlot()} .tile`, square(3, left + cols - 1));
+    assert.ok(await page.evaluate(`document.querySelectorAll('.leaving').length > 0`));
+
+    // Start a new game, which moves the board back, while it's still sliding.
+    // The click is sent directly, since `click` would wait for the slide.
+    for (const [type, buttons] of [['mousePressed', 1], ['mouseReleased', 0]]) {
+      await page.send('Input.dispatchMouseEvent', { type, buttons, button: 'left', clickCount: 1, ...newGame });
+    }
+    const centers = await page.evaluate(`[...document.querySelectorAll('#board .square[data-row="0"]:not(.leaving)')]
+      .map((square) => square.getBoundingClientRect())
+      .map((box) => box.left + box.width / 2)`);
+    for (let i = 1; i < centers.length; i++) {
+      assert.ok(Math.abs(centers[i] - centers[i - 1] - pitch) < 2, `squares ${centers[i] - centers[i - 1]}px apart`);
+    }
+  } finally {
+    await page.send('Animation.setPlaybackRate', { playbackRate: 1 });
+  }
 });

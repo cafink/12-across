@@ -4,6 +4,7 @@
 import {
   RACK_SLOTS,
   checkGame,
+  isOnBoard,
   moveTile,
   placedTiles,
   rackTiles,
@@ -47,6 +48,18 @@ let wasSolved = false;
 
 // The words in the player's solution, shown in the win message.
 let shownWords = '';
+
+// The board's size + position at last redraw.  The board only "slides" when it
+// changes.
+let drawnBoard = null;
+
+// The last square-slide to start.  When this finishes, we can disable clipping.
+let lastSlide = null;
+
+// How long the "slide" takes when the board changes size/position.
+const SLIDE_MS = 120;
+
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
 
 async function loadWords(file) {
   const response = await fetch(`words/${file}`);
@@ -95,6 +108,76 @@ function showWin(words) {
   message.replaceChildren(headline, ' ', list);
 }
 
+// Return a function giving the center + width of the square at a given row &
+// column, as the board is drawn now.  This works for squares outside the
+// board's edges.  Stand-ins for squares that are sliding out aren't on the
+// grid, so they're left out.
+function gridOf(extent) {
+  const squares = board.querySelectorAll('.square:not(.leaving)');
+  const first = squares[0].getBoundingClientRect();
+  const last = squares[squares.length - 1].getBoundingClientRect();
+  const across = (last.left - first.left) / (extent.cols - 1);
+  const down = (last.top - first.top) / (extent.rows - 1);
+  return (row, col) => ({
+    x: first.left + first.width / 2 + (col - extent.left) * across,
+    y: first.top + first.height / 2 + (row - extent.top) * down,
+    width: first.width,
+  });
+}
+
+// Add a stand-in for each square of the "old" board that isn't on the new one,
+// so it can slide out of view.
+function addLeavingSquares(old) {
+  const at = gridOf(game.board);
+  const area = board.getBoundingClientRect();
+  for (let row = old.top; row < old.top + old.rows; row++) {
+    for (let col = old.left; col < old.left + old.cols; col++) {
+      if (isOnBoard(game.board, row, col)) continue;
+      const { x, y, width } = at(row, col);
+      const square = document.createElement('div');
+      square.className = 'square leaving';
+      square.dataset.row = row;
+      square.dataset.col = col;
+      square.style.left = `${x - width / 2 - area.left}px`;
+      square.style.top = `${y - width / 2 - area.top}px`;
+      square.style.width = `${width}px`;
+      board.append(square);
+    }
+  }
+}
+
+// After the board changes size/position, slide each square from where it was
+// to where it is now, so the whole board seems to move at once.  Tiles ride
+// along in their squares.  New squares slide in from past the old board's
+// edges, as if they'd been there just out of view all along, and squares that
+// leave slide out past the new edges.  The board clips them at its own edges
+// until the slide ends.
+function slideSquares(wasAt) {
+  board.classList.add('sliding');
+  let slide;
+  for (const square of board.querySelectorAll('.square')) {
+    const old = wasAt(Number(square.dataset.row), Number(square.dataset.col));
+    const now = square.getBoundingClientRect();
+    const dx = old.x - (now.left + now.width / 2);
+    const dy = old.y - (now.top + now.height / 2);
+    slide = square.animate([
+      { translate: `${dx}px ${dy}px`, scale: old.width / now.width },
+      { translate: '0 0', scale: 1 },
+    ], { duration: SLIDE_MS, easing: 'ease-out' });
+  }
+
+  // When the slide ends, stop clipping and remove the squares that slid out
+  // (unless another slide has started since then).
+  lastSlide = slide;
+  const end = () => {
+    if (lastSlide !== slide) return;
+    board.classList.remove('sliding');
+    for (const square of board.querySelectorAll('.leaving')) square.remove();
+  };
+  slide.addEventListener('finish', end);
+  slide.addEventListener('cancel', end);
+}
+
 function render() {
   // Redrawing replaces every space, so any highlighted one is gone.
   dropHighlight = null;
@@ -107,6 +190,11 @@ function render() {
   board.classList.toggle('solved', solved);
   board.classList.toggle('celebrate', justSolved);
   newGameButton.classList.toggle('next', solved);
+
+  const old = drawnBoard;
+  const changed = old !== null && JSON.stringify(game.board) !== JSON.stringify(old);
+  const wasAt = changed && !reducedMotion.matches ? gridOf(old) : null;
+  drawnBoard = { ...game.board };
 
   const { top, left, rows, cols } = game.board;
   board.style.setProperty('--rows', rows);
@@ -124,6 +212,10 @@ function render() {
     squares[(tile.row - top) * cols + (tile.col - left)].append(element);
   });
   board.replaceChildren(...squares);
+  if (wasAt) {
+    addLeavingSquares(old);
+    slideSquares(wasAt);
+  }
 
   const slots = emptyElements(RACK_SLOTS, 'slot');
   slots.forEach((slot, i) => {
@@ -177,7 +269,7 @@ function dropTarget(element) {
   const y = tile.top + tile.height / 2;
   const area = [board, rack].find((container) => isInside(x, y, container.getBoundingClientRect()));
   if (!area) return null;
-  const places = [...area.children];
+  const places = [...area.children].filter((place) => !place.classList.contains('leaving'));
   const boxes = places.map((place) => place.getBoundingClientRect());
   return places[nearestBox(x, y, area.getBoundingClientRect(), boxes)] ?? null;
 }
@@ -235,7 +327,7 @@ function applyTap(tapped) {
 // handled by the press code, and buttons have their own handlers.
 function tapPlace(event) {
   if (event.target.closest('.tile, button')) return;
-  const place = event.target.closest('.square, .slot');
+  const place = event.target.closest('.square:not(.leaving), .slot');
   applyTap(place ? { place: placeOf(place) } : {});
 }
 

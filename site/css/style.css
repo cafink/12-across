@@ -102,6 +102,19 @@ h1 {
   gap: var(--gap);
   width: calc(var(--cols) * var(--tile-width) + (var(--cols) - 1) * var(--gap));
   margin: 0 auto 1rem;
+  position: relative;
+}
+
+/* While the board slides into a new size/position, squares "slide in" from past
+   its edges, so hide anything outside the edges until everything is in place. */
+#board.sliding {
+  overflow: clip;
+}
+
+/* A stand-in for a square that has left the board, placed just outside its
+   "real" edge, where it can slide out of view. */
+.square.leaving {
+  position: absolute;
 }
 
 .square {

@@ -59,9 +59,10 @@ class Page {
     return new Promise((resolve, reject) => this.#pending.set(id, { method, resolve, reject }));
   }
 
-  // Run JavaScript in the page & return its value.
+  // Run JavaScript in the page & return its value (waiting for it if it's a
+  // promise).
   async evaluate(expression) {
-    const { result, exceptionDetails } = await this.send('Runtime.evaluate', { expression, returnByValue: true });
+    const { result, exceptionDetails } = await this.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
     if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
     return result.value;
   }
@@ -80,8 +81,12 @@ class Page {
     await waitFor(() => this.evaluate(`document.querySelectorAll('#rack .tile').length === ${TILE_COUNT}`), 'a new game');
   }
 
-  // Return an element's edges & size onscreen.
+  // Return an element's edges & size onscreen.  The board animates when
+  // changing size/position, so wait for it to finish first.
   async box(selector) {
+    await this.evaluate(`Promise.all(document.getAnimations()
+      .filter((animation) => !(animation instanceof CSSAnimation || animation instanceof CSSTransition))
+      .map((animation) => animation.finished))`);
     const box = await this.evaluate(`(() => {
       const box = document.querySelector(${JSON.stringify(selector)})?.getBoundingClientRect();
       return box && { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width, height: box.height };
@@ -104,7 +109,7 @@ class Page {
   // Return the board's first row and column and its size, from its squares.
   async board() {
     return this.evaluate(`(() => {
-      const squares = [...document.querySelectorAll('#board .square')];
+      const squares = [...document.querySelectorAll('#board .square:not(.leaving)')];
       const rows = squares.map((square) => +square.dataset.row);
       const cols = squares.map((square) => +square.dataset.col);
       return {
