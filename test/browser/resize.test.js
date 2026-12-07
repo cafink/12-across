@@ -183,27 +183,40 @@ test('with reduced motion, nothing slides', async () => {
 });
 
 test('a board change during a slide starts from where the squares are', async () => {
+  // These measure the page as it is, without waiting for a slide to end, as
+  // `box` and `click` would.
+  const spacing = () => page.evaluate(`[...document.querySelectorAll('#board .square[data-row="0"]:not(.leaving)')]
+    .map((square) => square.getBoundingClientRect())
+    .map((box) => box.left + box.width / 2)
+    .map((x, i, xs) => x - xs[i - 1])
+    .slice(1)`);
+  const newGame = () => page.evaluate(`(() => {
+    const box = document.querySelector('#new-game').getBoundingClientRect();
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+  })()`);
+
   await page.drag(`${await page.filledSlot()} .tile`, square(3, 3));
-  const newGame = await page.center('#new-game');
-  const pitch = (await page.box(square(0, 1))).left - (await page.box(square(0, 0))).left;
   await page.send('Animation.enable');
   await page.send('Animation.setPlaybackRate', { playbackRate: 0.05 });
   try {
-    // Slide the board a column left, so the column that left has stand-ins.
+    // Move the board with a tile on its right edge, so squares leave it and
+    // have stand-ins.
     const { left, cols } = await page.board();
     await page.drag(`${await page.filledSlot()} .tile`, square(3, left + cols - 1));
     assert.ok(await page.evaluate(`document.querySelectorAll('.leaving').length > 0`));
 
     // Start a new game, which moves the board back, while it's still sliding.
-    // The click is sent directly, since `click` would wait for the slide.
+    const before = await spacing();
+    const button = await newGame();
     for (const [type, buttons] of [['mousePressed', 1], ['mouseReleased', 0]]) {
-      await page.send('Input.dispatchMouseEvent', { type, buttons, button: 'left', clickCount: 1, ...newGame });
+      await page.send('Input.dispatchMouseEvent', { type, buttons, button: 'left', clickCount: 1, ...button });
     }
-    const centers = await page.evaluate(`[...document.querySelectorAll('#board .square[data-row="0"]:not(.leaving)')]
-      .map((square) => square.getBoundingClientRect())
-      .map((box) => box.left + box.width / 2)`);
-    for (let i = 1; i < centers.length; i++) {
-      assert.ok(Math.abs(centers[i] - centers[i - 1] - pitch) < 2, `squares ${centers[i] - centers[i - 1]}px apart`);
+    assert.deepEqual(await page.board(), { top: 0, left: 0, rows: MIN_SIZE, cols: MIN_SIZE }, 'a new game started');
+
+    // The new slide's squares start as far apart as the old ones were.
+    const after = await spacing();
+    for (const gap of after) {
+      assert.ok(Math.abs(gap - before[0]) < 2, `squares ${gap}px apart, not ${before[0]}px`);
     }
   } finally {
     await page.send('Animation.setPlaybackRate', { playbackRate: 1 });

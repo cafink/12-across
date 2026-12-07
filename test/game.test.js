@@ -18,14 +18,32 @@ const puzzle = { letters: [...'aabeiklmnrst'], solution: [] };
 const findOpenSlot = (game) => [...Array(RACK_SLOTS).keys()].find((slot) => !rackTiles(game).some((tile) => tile.slot === slot));
 
 // Put tiles on the board from a picture, taking each letter from the rack.  The
-// optional offset moves the whole picture.  Every move must succeed.
+// optional offset moves the whole picture.  Like a player, it places each tile
+// next to one already placed, where it can, so every tile lands on the board as
+// the board slides and grows.  Every move must succeed.
 function place(game, lines, rowOffset = 0, colOffset = 0) {
+  const squares = [];
   lines.forEach((line, row) => [...line].forEach((letter, col) => {
-    if (letter === '.') return;
-    const tile = rackTiles(game).find((candidate) => candidate.letter === letter);
-    const square = { row: row + rowOffset, col: col + colOffset };
-    assert.equal(moveTile(game, tile.id, square), true, `couldn't place ${letter} at ${JSON.stringify(square)}`);
+    if (letter !== '.') squares.push({ row: row + rowOffset, col: col + colOffset, letter });
   }));
+
+  // Start from the first square in reading order, then add squares that touch
+  // one already in the order.  A separate group starts again the same way.
+  const order = [];
+  for (const start of squares) {
+    if (order.includes(start)) continue;
+    for (let i = order.push(start) - 1; i < order.length; i++) {
+      for (const square of squares) {
+        const touching = Math.abs(square.row - order[i].row) + Math.abs(square.col - order[i].col) === 1;
+        if (touching && !order.includes(square)) order.push(square);
+      }
+    }
+  }
+
+  for (const { row, col, letter } of order) {
+    const tile = rackTiles(game).find((candidate) => candidate.letter === letter);
+    assert.equal(moveTile(game, tile.id, { row, col }), true, `couldn't place ${letter} at ${row},${col}`);
+  }
 }
 
 test('a new game starts with every tile in the rack', () => {
@@ -84,9 +102,9 @@ test('a tile moves from the rack to the board and back', () => {
 
 test('a tile moves around the board and around the rack', () => {
   const game = startGame(puzzle, createRandom(1));
-  moveTile(game, 0, { row: 0, col: 0 });
-  assert.equal(moveTile(game, 0, { row: 5, col: 6 }), true);
-  assert.deepEqual(at(game, 0), { slot: null, row: 5, col: 6 });
+  moveTile(game, 0, { row: 3, col: 3 });
+  assert.equal(moveTile(game, 0, { row: 4, col: 4 }), true);
+  assert.deepEqual(at(game, 0), { slot: null, row: 4, col: 4 });
   const open = findOpenSlot(game);
   moveTile(game, 1, { row: 1, col: 1 });
   assert.equal(moveTile(game, 2, { slot: open }), true);
