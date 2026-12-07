@@ -6,7 +6,7 @@ import { TILE_COUNT, checkBoard } from './rules.js';
 export const MIN_SIZE = 8;
 
 // How many empty rows or cols beyond the outermost tiles.
-export const MARGIN = 1;
+export const MARGIN = 2;
 
 export const RACK_SLOTS = TILE_COUNT;
 
