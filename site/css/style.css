@@ -90,18 +90,15 @@ h1 {
   display: none;
 }
 
-/* The numbers of rows & cols come from the game, and are set as the board is
-   drawn.  Squares are sized so the board's longer side is as long as the page
-   is wide.  A narrower board is centered. */
+/* The number of cols comes from the game, and is set as the board is drawn.
+   The board is always square, as wide as the page & equally tall. */
 #board {
   --gap: 2px;
-  --longer: max(var(--rows), var(--cols));
-  --tile-width: calc((100cqi - (var(--longer) - 1) * var(--gap)) / var(--longer));
+  --tile-width: calc((100cqi - (var(--cols) - 1) * var(--gap)) / var(--cols));
   display: grid;
   grid-template-columns: repeat(var(--cols), 1fr);
   gap: var(--gap);
-  width: calc(var(--cols) * var(--tile-width) + (var(--cols) - 1) * var(--gap));
-  margin: 0 auto 1rem;
+  margin-bottom: 1rem;
   position: relative;
 }
 

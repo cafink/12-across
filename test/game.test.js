@@ -187,6 +187,47 @@ test('the board grows in each direction to keep a margin around the tiles', () =
   }
 });
 
+test('as the board grows, it stays square, and the space around the tiles evens out', () => {
+  for (let row = MARGIN; row < MIN_SIZE - MARGIN; row++) {
+    const game = startGame(puzzle, createRandom(1));
+    placeLine(game, TILE_COUNT, row, MARGIN, 0, 1);
+    const { top, rows, cols } = game.board;
+    assert.equal(rows, cols);
+    const above = row - top;
+    const below = top + rows - 1 - row;
+    assert.ok(Math.abs(above - below) <= 1, `row ${row}: ${above} rows above, ${below} below`);
+  }
+});
+
+test('lines added at once each go where there\'s less space, with ties below', () => {
+  for (let row = MARGIN; row < MIN_SIZE - MARGIN; row++) {
+    // Tiles spanning the starting board's middle across, then one on its right
+    // edge, which needs `MARGIN` more columns, and so as many more rows.
+    const game = startGame(puzzle, createRandom(1));
+    moveTile(game, 0, { row, col: MARGIN });
+    moveTile(game, 1, { row, col: MIN_SIZE - 1 - MARGIN });
+    moveTile(game, 2, { row, col: MIN_SIZE - 1 });
+    assert.equal(game.board.rows, MIN_SIZE + MARGIN);
+
+    // Add the rows one at a time, each where there's less space.
+    let above = row;
+    let below = MIN_SIZE - 1 - row;
+    for (let i = 0; i < MARGIN; i++) {
+      if (above < below) above++;
+      else below++;
+    }
+    const { top, rows } = game.board;
+    assert.deepEqual([row - top, top + rows - 1 - row], [above, below], `row ${row}`);
+  }
+});
+
+test('a board that keeps its size only moves to keep the margins', () => {
+  const game = startGame(puzzle, createRandom(1));
+  moveTile(game, 0, { row: 3, col: 3 });
+  moveTile(game, 1, { row: 4, col: 4 });
+  assert.deepEqual(game.board, { top: 0, left: 0, rows: MIN_SIZE, cols: MIN_SIZE });
+});
+
 test('the board shrinks back as tiles leave its edges', () => {
   const game = startGame(puzzle, createRandom(1));
   placeLine(game, TILE_COUNT, 3, 0, 0, 1);

@@ -44,37 +44,29 @@ test('a tile on the edge of the smallest board slides the board, which keeps its
   assert.notEqual(await page.letterIn(square(0, 3)), null);
 });
 
-test('a wide board fills the page\'s width, with smaller squares', async () => {
-  const before = await page.box(square(0, 0));
+for (const direction of ['across', 'down']) {
+  test(`a board that grows ${direction} stays square and as wide as the page, with smaller squares`, async () => {
+    const before = await page.box(square(0, 0));
+    await placeLine(MIN_SIZE, direction);
+    const { top, left, rows, cols } = await page.board();
+    assert.ok(rows > MIN_SIZE, `${rows} rows`);
+    assert.equal(cols, rows);
+    const board = await page.box('#board');
+    assert.ok(Math.abs(board.width - (await pageWidth())) < 1);
+    assert.ok(Math.abs(board.height - board.width) < 1);
+    assert.ok((await page.box(square(top, left))).width < before.width);
+  });
+}
+
+test('the rack and buttons below the board stay put as it grows and shrinks', async () => {
+  // Allow for rounding, since the squares' heights are fractions of a pixel.
+  const tops = async () => [(await page.box('#rack')).top, (await page.box('#new-game')).top];
+  const before = await tops();
+  const unmoved = async () => (await tops()).every((top, i) => Math.abs(top - before[i]) < 1);
   await placeLine(MIN_SIZE, 'across');
-  const { top, left, rows, cols } = await page.board();
-  assert.equal(rows, MIN_SIZE);
-  assert.ok(cols > MIN_SIZE, `${cols} columns`);
-  const board = await page.box('#board');
-  assert.ok(Math.abs(board.width - (await pageWidth())) < 1);
-  assert.ok(board.height < board.width);
-  assert.ok((await page.box(square(top, left))).width < before.width);
-});
-
-test('a tall board is as tall as the page is wide, narrower, and centered', async () => {
-  await placeLine(MIN_SIZE, 'down');
-  const { rows, cols } = await page.board();
-  assert.equal(cols, MIN_SIZE);
-  assert.ok(rows > MIN_SIZE, `${rows} rows`);
-  const board = await page.box('#board');
-  const rack = await page.box('#rack');
-  assert.ok(Math.abs(board.height - rack.width) < 1);
-  assert.ok(board.width < rack.width);
-  assert.ok(Math.abs((board.left - rack.left) - (rack.right - board.right)) < 1);
-});
-
-test('a tile dropped beside a narrow board goes back', async () => {
-  await placeLine(MIN_SIZE, 'down');
-  const from = await page.filledSlot();
-  const letter = await page.letterIn(from);
-  const board = await page.box('#board');
-  await page.drag(`${from} .tile`, { x: board.left / 2, y: (board.top + board.bottom) / 2 });
-  assert.equal(await page.letterIn(from), letter);
+  assert.ok(await unmoved(), 'moved when the board grew');
+  await page.click('#clear-board');
+  assert.ok(await unmoved(), 'moved when the board shrank');
 });
 
 test('Clear Board brings back the smallest board', async () => {

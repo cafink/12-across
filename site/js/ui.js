@@ -197,7 +197,6 @@ function render() {
   drawnBoard = { ...game.board };
 
   const { top, left, rows, cols } = game.board;
-  board.style.setProperty('--rows', rows);
   board.style.setProperty('--cols', cols);
   const squares = emptyElements(rows * cols, 'square');
   squares.forEach((square, i) => {

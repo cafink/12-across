@@ -70,23 +70,45 @@ export function moveTile(game, id, place) {
   return true;
 }
 
-// Return the `[start, size]` of one direction of the board, so that it shows
-// the tiles and margins (but not less than `MIN_SIZE`), moving it as little as
-// possible from `start`.
-function fitLine(start, positions) {
-  if (positions.length === 0) return [start, MIN_SIZE];
-  const first = Math.min(...positions) - MARGIN;
-  const last = Math.max(...positions) + MARGIN;
-  const size = Math.max(MIN_SIZE, last - first + 1);
-  return [Math.min(Math.max(start, last - size + 1), first), size];
+// Return how long one side of the board must be to show the tiles at
+// `positions` + the margins, but not less than `MIN_SIZE`.
+function neededSize(positions) {
+  if (positions.length === 0) return MIN_SIZE;
+  return Math.max(MIN_SIZE, Math.max(...positions) - Math.min(...positions) + 1 + 2 * MARGIN);
 }
 
-// Resize the board to fit the tiles on it.
+// Return where one direction of the board should start, now that it's `size`
+// long instead of `oldSize`.  New rows/cols go on the side w/ less empty space,
+// and removed ones come off the side with more, so the space around the tiles
+// tends to stay even.  If its size is the same, it only moves to keep the
+// margins.
+function startOf(positions, start, oldSize, size) {
+  if (positions.length === 0) return start;
+  const low = Math.min(...positions);
+  const high = Math.max(...positions);
+
+  // It can start anywhere from where all the change is before the tiles to
+  // where it's all after them.  Pick the start nearest to the one that leaves
+  // as much space before the tiles as after.
+  const [first, last] = [start, start - (size - oldSize)].sort((a, b) => a - b);
+  const even = Math.round((low + high + 1 - size) / 2) || 0; // Not -0.
+  const chosen = Math.min(Math.max(even, first), last);
+  return Math.min(Math.max(chosen, high + MARGIN - size + 1), low - MARGIN);
+}
+
+// Resize the board to fit the tiles on it (keeping it square).
 function fitBoard(game) {
   const tiles = placedTiles(game);
-  const [top, rows] = fitLine(game.board.top, tiles.map((tile) => tile.row));
-  const [left, cols] = fitLine(game.board.left, tiles.map((tile) => tile.col));
-  game.board = { top, left, rows, cols };
+  const rows = tiles.map((tile) => tile.row);
+  const cols = tiles.map((tile) => tile.col);
+  const { top, left, rows: oldSize } = game.board;
+  const size = Math.max(neededSize(rows), neededSize(cols));
+  game.board = {
+    top: startOf(rows, top, oldSize, size),
+    left: startOf(cols, left, oldSize, size),
+    rows: size,
+    cols: size,
+  };
 }
 
 export function returnAllToRack(game) {
