@@ -135,12 +135,27 @@ test('when the board moves, every square slides, carrying the tiles', async () =
   assert.ok(tiles.every((place) => places.includes(place)));
 });
 
-test('squares that leave the board slide out, then are removed', async () => {
-  const { top, rows } = await page.board();
-  await moveBoard();
+test('when the board moves diagonally, every square passing through view slides', async () => {
+  // A tile in the bottom right corner moves the board's rows and columns down
+  // and to the right, so everything on screen shifts up and to the left.
+  const before = await page.board();
+  await watchSlides();
+  await page.drag(`${await page.filledSlot()} .tile`, square(MIN_SIZE - 1, MIN_SIZE - 1));
+  const after = await page.board();
+  assert.ok(after.top > before.top && after.left > before.left, 'the board moved diagonally');
+
+  // Squares in the rectangle spanning both boards that aren't on the new one
+  // should slide out, including the corners that were on neither.
+  const expected = [];
+  const within = (board, row, col) => row >= board.top && row < board.top + board.rows
+    && col >= board.left && col < board.left + board.cols;
+  for (let row = before.top; row < after.top + after.rows; row++) {
+    for (let col = before.left; col < after.left + after.cols; col++) {
+      if (!within(after, row, col)) expected.push(`${row},${col} leaving`);
+    }
+  }
   const leaving = (await slid()).filter((place) => place.endsWith('leaving'));
-  assert.equal(leaving.length, rows, 'a column leaves');
-  assert.ok(leaving.every((place) => Number(place.split(',')[0]) >= top));
+  assert.deepEqual(leaving.sort(), expected.sort());
   await waitFor(async () => (await page.evaluate("document.querySelectorAll('.leaving').length")) === 0, 'the stand-ins to go');
 });
 

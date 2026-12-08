@@ -126,13 +126,19 @@ function gridOf(extent) {
 }
 
 // Add a stand-in for each square of the "old" board that isn't on the new one,
-// so it can slide out of view.
+// so it can slide out of view.  When the board "slides" diagonally without
+// growing, include the corners that pass through the view.
 function addLeavingSquares(old) {
-  const at = gridOf(game.board);
+  const now = game.board;
+  const at = gridOf(now);
   const area = board.getBoundingClientRect();
-  for (let row = old.top; row < old.top + old.rows; row++) {
-    for (let col = old.left; col < old.left + old.cols; col++) {
-      if (isOnBoard(game.board, row, col)) continue;
+  const top = Math.min(old.top, now.top);
+  const left = Math.min(old.left, now.left);
+  const bottom = Math.max(old.top + old.rows, now.top + now.rows);
+  const right = Math.max(old.left + old.cols, now.left + now.cols);
+  for (let row = top; row < bottom; row++) {
+    for (let col = left; col < right; col++) {
+      if (isOnBoard(now, row, col)) continue;
       const { x, y, width } = at(row, col);
       const square = document.createElement('div');
       square.className = 'square leaving';
