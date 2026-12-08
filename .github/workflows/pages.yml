@@ -1,4 +1,5 @@
-# Publishes site/ to GitHub Pages on every push to main.
+# Runs the tests, then publishes site/ to GitHub Pages, on every push to main.
+# If any test fails, nothing is published.
 
 name: Deploy to GitHub Pages
 
@@ -9,8 +10,6 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 # Let a running deploy finish, but skip any queued ones superseded by newer pushes.
 concurrency:
@@ -18,8 +17,24 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  # The same commands as on a developer's machine.  GitHub's runners come with
+  # Docker, which the dev script uses for everything.
+  test:
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Unit tests
+        run: ./dev test
+      - name: Browser tests
+        run: ./dev browser
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
